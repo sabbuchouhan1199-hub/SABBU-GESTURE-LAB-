@@ -1,12 +1,14 @@
 # V0 foundation
 
+Project Proton is an independent Android project. This repository owns its source, build workflow, versioning and device acceptance.
+
 The launcher opens one empty black activity. Android's own launcher, startup and navigation UI may appear. The app needs no account, network access or runtime permissions.
 
 | Decision | V0 baseline |
 | --- | --- |
 | Launcher name | CORNOL GEXOR |
 | Project | Proton |
-| Application ID | `com.gexor.proton`, separate from the GEXOR chat app |
+| Application ID | `com.gexor.proton` |
 | Version | 0.0.1, version code 1 |
 | Device baseline | Android 8.0 (API 26) or later, physical acceptance on Oppo A54 with Android 11 |
 | Runtime | Kotlin, one Android framework Activity, platform theme |
