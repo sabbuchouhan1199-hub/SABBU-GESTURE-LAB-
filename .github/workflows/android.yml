@@ -40,11 +40,17 @@ jobs:
           if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
+      - uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/hand_landmarker.task
+          key: hand-model-${{ hashFiles('scripts/prepare-hand-model.sh') }}
+      - name: Prepare offline hand model
+        run: bash scripts/prepare-hand-model.sh
       - name: Build APK
         env:
           LANE: ${{ inputs.lane || 'fast' }}
         run: |
-          tasks=(:app:assembleDebug)
+          tasks=(:app:assembleDebug :app:testDebugUnitTest)
           if [[ "$LANE" == full ]]; then tasks+=(:app:lintDebug); fi
           start=$SECONDS
           gradle --console=plain "${tasks[@]}"
@@ -57,17 +63,20 @@ jobs:
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -Fq "package: name='com.gexor.proton'" "$RUNNER_TEMP/badging.txt"
           grep -Fq "launchable-activity: name='com.gexor.proton.MainActivity'" "$RUNNER_TEMP/badging.txt"
-          if grep '^uses-permission' "$RUNNER_TEMP/badging.txt"; then
-            echo 'Unexpected permission in V0' >&2
-            exit 1
-          fi
+          perms=$(sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt" | sort -u)
+          grep -Fxq android.permission.CAMERA <<< "$perms"
+          # AndroidX may declare this app-scoped, signature-protected receiver permission.
+          unexpected=$(grep -Fxv -e android.permission.CAMERA -e com.gexor.proton.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION <<< "$perms" || true)
+          if [[ -n "$unexpected" ]]; then echo "Unexpected permissions: $unexpected" >&2; exit 1; fi
+          unzip -p "$apk" assets/hand_landmarker.task | cmp - app/src/main/assets/hand_landmarker.task
           mkdir -p dist
-          cp "$apk" dist/CORNOL-GEXOR-v0.apk
+          cp "$apk" dist/CORNOL-GEXOR-0.0.1.apk
           cd dist
-          sha256sum CORNOL-GEXOR-v0.apk > SHA256SUMS
+          sha256sum CORNOL-GEXOR-0.0.1.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: CORNOL-GEXOR-v0
+          name: CORNOL-GEXOR-0.0.1
           path: dist/
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14

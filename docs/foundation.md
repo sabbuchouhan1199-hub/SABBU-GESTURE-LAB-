@@ -1,8 +1,10 @@
-# V0 foundation
+# V0 foundation (build 1)
 
 Project Proton is an independent Android project. This repository owns its source, build workflow, versioning and device acceptance.
 
-The launcher opens one empty black activity. Android's own launcher, startup and navigation UI may appear. The app needs no account, network access or runtime permissions.
+This record describes build 1. Build 2 introduces the [hands-free interface](hand-control.md).
+
+The original launcher opens one empty black activity. Android's own launcher, startup and navigation UI may appear. The app needs no account, network access or runtime permissions.
 
 | Decision | V0 baseline |
 | --- | --- |

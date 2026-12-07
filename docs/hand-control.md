@@ -1,0 +1,18 @@
+# Hands-free interface • 0.0.1 (build 2)
+
+The front camera follows one index fingertip. On first launch, grant Android's camera permission. Rest the phone on a stand, hold one hand in even light and point to Aqua, Amber or Iris. Hold on the tile for 350 ms until the ring fills. The surface changes colour. Leaving and returning arms it for another selection. System permission and recovery dialogs use Android controls.
+
+CameraX requests 640 × 480 frames, rotates them for the display and drops queued frames during analysis. MediaPipe Hand Landmarker runs on a single background worker. The pointer mirrors the selfie view, smooths small movements and responds more quickly to larger ones. Lost hands, switching tiles and long frame gaps reset selection. Camera capture ends when the app leaves the foreground. The app processes frames in memory and has no internet permission. The measured milliseconds on screen cover conversion and inference for an analyzed frame, excluding camera/display latency and intentional dwell time.
+
+## Device trial • Oppo A54, Android 11
+
+| Check | Acceptance target | Result |
+| --- | --- | --- |
+| Selection | Aim for each of the three colours 10 times in mixed order. At least 27/30 correct first attempts. | Pending |
+| Idle and crossing | Remove hand, sweep across targets, then hold over one. Zero unwanted changes in 30 seconds. | Pending |
+| Responsiveness | After warm-up, note typical and highest displayed analysis ms in normal light. Initial target ≤80 ms typical. Note visible lag separately. | Pending |
+| Recovery | Rotate, switch away and reopen. Test permission denial, grant and offline launch. | Pending |
+
+Accuracy and latency targets require physical measurements. The CI unit tests exercise selection logic with synthetic timestamps.
+
+Model: Google MediaPipe Hand Landmarker float16 bundle, version 1, packaged in the APK. The preparation script pins the source URL and SHA-256. [Model overview](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker).
