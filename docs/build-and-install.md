@@ -22,7 +22,8 @@ This first APK uses Android's development signing. A clean CI runner can use a d
 
 | Check | Result |
 | --- | --- |
-| Installs alongside GEXOR 2.0 on Oppo A54 | Awaiting device test |
+| Installs on Oppo A54 (Android 11) | Passed on 2026-12-07. Hasan confirmed installation of V0 from [Android run #1](https://github.com/sabbuchouhan1199-hub/SABBU-GESTURE-LAB-/actions/runs/47797628961). |
+| Both CORNOL GEXOR and GEXOR 2.0 appear in the launcher | Awaiting device confirmation |
 | Opens to an empty black screen without a permission prompt | Awaiting device test |
 | Rotate, press Home, reopen, then press Back without a crash | Awaiting device test |
 
