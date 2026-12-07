@@ -4,6 +4,10 @@ The front camera follows one index fingertip. On first launch, grant Android's c
 
 CameraX requests 640 × 480 frames, rotates them for the display and drops queued frames during analysis. MediaPipe Hand Landmarker runs on a single background worker. The pointer mirrors the selfie view, smooths small movements and responds more quickly to larger ones. Lost hands, switching tiles and long frame gaps reset selection. Camera capture ends when the app leaves the foreground. The app processes frames in memory and has no internet permission. The measured milliseconds on screen cover conversion and inference for an analyzed frame, excluding camera/display latency and intentional dwell time.
 
+## Guided timing and selection test
+
+In the update-enabled build, hold on **Test × 10**, then select each requested colour. The app scores the first selection per round and displays the score and median analysis time after ten prompts. The 350 ms hold is unchanged. A 480 × 360 preferred camera size reduces conversion work where supported. The live readout separates bitmap preparation from model inference. Both run locally. Internet access is used for the release feed and APK downloads.
+
 ## Device trial • Oppo A54, Android 11
 
 On 7 December 2026, the device tester confirmed that the pointer followed their finger while using build 2 hands-free on the Oppo A54.

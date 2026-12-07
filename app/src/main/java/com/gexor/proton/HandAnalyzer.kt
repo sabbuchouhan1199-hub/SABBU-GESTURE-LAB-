@@ -12,7 +12,7 @@ import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 /** Created, invoked and closed on the same serial camera executor. */
 class HandAnalyzer(
     private val context: Context,
-    private val result: (Float?, Float?, Long, Int) -> Unit,
+    private val result: (Float?, Float?, Long, Int, Int) -> Unit,
     private val failure: (Throwable) -> Unit
 ) : ImageAnalysis.Analyzer, AutoCloseable {
     private var tracker: HandLandmarker? = null
@@ -22,7 +22,6 @@ class HandAnalyzer(
     override fun analyze(frame: ImageProxy) {
         try {
             if (failed) return
-            val start = SystemClock.elapsedRealtime()
             val detector = tracker ?: HandLandmarker.createFromOptions(
                 context, HandLandmarker.HandLandmarkerOptions.builder()
                     .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
@@ -36,12 +35,14 @@ class HandAnalyzer(
             val ms = frame.imageInfo.timestamp / 1_000_000
             if (ms <= lastTime) return
             lastTime = ms
+            val start = SystemClock.elapsedRealtime()
             val bitmap = frame.toBitmap()
             try {
                 val image = BitmapImageBuilder(bitmap).build()
                 try {
+                    val ready = SystemClock.elapsedRealtime()
                     val tip = detector.detectForVideo(image, ms).landmarks().firstOrNull()?.getOrNull(8)
-                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (SystemClock.elapsedRealtime() - start).toInt())
+                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (ready - start).toInt(), (SystemClock.elapsedRealtime() - ready).toInt())
                 } finally {
                     image.close()
                 }

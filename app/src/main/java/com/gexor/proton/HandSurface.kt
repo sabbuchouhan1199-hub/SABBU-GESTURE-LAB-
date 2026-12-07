@@ -17,7 +17,11 @@ class HandSurface(context: Context, initial: Int) : View(context) {
     private val targets = List(3) { RectF() }
     private val density = resources.displayMetrics.density
     private var message = "Starting camera…"
-    private var measuredMs = 0
+    private val trial = ColourTrial()
+    private val trialButton = RectF()
+    private var prepMs = 0
+    private var modelMs = 0
+    private var finalMedian = 0
     private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     var selected = initial.coerceIn(0, 2)
         private set
@@ -29,20 +33,27 @@ class HandSurface(context: Context, initial: Int) : View(context) {
         invalidate()
     }
 
-    fun hand(x: Float?, y: Float?, frameMs: Long, analysisMs: Int) {
+    fun hand(x: Float?, y: Float?, frameMs: Long, preparation: Int, inference: Int) {
         if (x == null || y == null) {
             status("Show one hand in good light")
             return
         }
         message = "Tracking"
-        measuredMs = analysisMs
+        prepMs = preparation
+        modelMs = inference
+        trial.sample(preparation + inference)
         // Expand the central camera region so the edges are reachable at arm's length.
         val px = ((x - 0.15f) / 0.70f).coerceIn(0f, 1f)
         val py = ((y - 0.16f) / 0.68f).coerceIn(0f, 1f)
         val action = control.update(px, py, frameMs) { nx, ny ->
-            targets.indexOfFirst { it.contains(nx * width, ny * height) }
+            if (trialButton.contains(nx * width, ny * height) && !trial.running) 3
+            else targets.indexOfFirst { it.contains(nx * width, ny * height) }
         }
-        if (action != null) {
+        if (action == 3) {
+            trial.start()
+        } else if (action != null) {
+            trial.choose(action)
+            if (trial.finished) finalMedian = trial.medianMs ?: 0
             selected = action
             contentDescription = "Screen colour " + names[action]
             announceForAccessibility(contentDescription)
@@ -58,6 +69,7 @@ class HandSurface(context: Context, initial: Int) : View(context) {
             val left = margin + (tile + gap) * i
             rect.set(left, h * 0.64f, left + tile, h * 0.88f)
         }
+        trialButton.set(w * 0.27f, h * 0.40f, w * 0.73f, h * 0.55f)
         control.clear()
     }
 
@@ -78,10 +90,20 @@ class HandSurface(context: Context, initial: Int) : View(context) {
         c.drawColor(Color.rgb(Color.red(accent) / 10, Color.green(accent) / 10, Color.blue(accent) / 10))
         label(c, "PROTON", margin, h * 0.095f, 14f, accent)
         label(c, "Screen colour", margin, h * 0.245f, 32f, Color.WHITE)
-        label(c, "Point at a colour and hold the dot still.", margin, h * 0.33f, 15f, Color.LTGRAY)
+        val prompt = if (trial.running) "Round " + (trial.round + 1) + "/10  ·  Select " + names[trial.target]
+            else if (trial.finished) "Score " + trial.correct + "/10  ·  Median " + finalMedian + " ms"
+            else "Point at a colour and hold the dot still."
+        label(c, prompt, margin, h * 0.33f, 15f, Color.LTGRAY)
         val radius = min(w * 0.079f, h * 0.102f)
         ink.color = accent
-        c.drawCircle(w / 2, h * 0.475f, radius, ink)
+        if (trial.running) c.drawCircle(w / 2, h * 0.475f, radius, ink)
+        else {
+            c.drawRoundRect(trialButton, 14 * density, 14 * density, ink)
+            val caption = if (trial.finished) "Try again" else "Test × 10"
+            ink.textAlign = Paint.Align.CENTER
+            label(c, caption, trialButton.centerX(), trialButton.centerY() + 5 * density, 15f, Color.BLACK)
+            ink.textAlign = Paint.Align.LEFT
+        }
         targets.forEachIndexed { i, rect ->
             ink.style = Paint.Style.FILL
             ink.color = if (i == selected) accents[i] else Color.rgb(41, 49, 55)
@@ -89,7 +111,7 @@ class HandSurface(context: Context, initial: Int) : View(context) {
             val textColor = if (i == selected) Color.BLACK else Color.WHITE
             label(c, names[i], rect.left + margin * 0.55f, rect.centerY() + 5 * density, 17f, textColor)
         }
-        val status = if (control.visible) "Tracking · " + measuredMs + " ms analysis" else message
+        val status = if (control.visible) "Prep " + prepMs + " ms  ·  Model " + modelMs + " ms" else message
         label(c, status, margin, h * 0.95f, 13f, Color.LTGRAY)
         if (control.visible) {
             val cx = control.x * w

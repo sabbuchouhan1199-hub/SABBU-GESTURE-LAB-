@@ -25,6 +25,7 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private lateinit var layout: FrameLayout
     private lateinit var surface: HandSurface
+    private lateinit var updates: ProtonUpdates
     private lateinit var recovery: Button
     private val worker = Executors.newSingleThreadExecutor()
     private var analyzer: HandAnalyzer? = null
@@ -46,6 +47,12 @@ class MainActivity : ComponentActivity() {
         layout.addView(surface)
         recovery = Button(this).apply { visibility = android.view.View.GONE }
         layout.addView(recovery, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        updates = ProtonUpdates(this)
+        val menu = Button(this).apply {
+            text = "Updates"
+            setOnClickListener { updates.check(manual = true) }
+        }
+        layout.addView(menu, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         setContentView(layout)
         layout.setOnApplyWindowInsetsListener { v, insets ->
             @Suppress("DEPRECATION")
@@ -58,6 +65,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         started = true
+        updates.onStart()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else if (!asked) ask() else permissionNeeded()
     }
@@ -115,15 +123,15 @@ class MainActivity : ComponentActivity() {
                     .setTargetRotation(windowManager.defaultDisplay.rotation)
                     .setOutputImageRotationEnabled(true)
                     .setResolutionSelector(ResolutionSelector.Builder()
-                        .setResolutionStrategy(ResolutionStrategy(Size(640, 480),
+                        .setResolutionStrategy(ResolutionStrategy(Size(480, 360),
                             ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 analysis = stream
                 val reader = HandAnalyzer(applicationContext,
-                    { x, y, ms, cost -> runOnUiThread {
-                        if (session == generation) surface.hand(x, y, ms, cost)
+                    { x, y, ms, prep, inference -> runOnUiThread {
+                        if (session == generation) surface.hand(x, y, ms, prep, inference)
                     } },
                     { error -> runOnUiThread { if (session == generation) cameraError(error) } })
                 analyzer = reader
@@ -153,11 +161,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         started = false
+        updates.onStop()
         stopCamera()
         super.onStop()
     }
 
     override fun onDestroy() {
+        updates.close()
         worker.shutdown()
         super.onDestroy()
     }

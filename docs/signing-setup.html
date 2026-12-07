@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Proton signing setup</title>
+<style>
+:root{color-scheme:dark;font:17px/1.5 system-ui;background:#101918;color:#edf3f0}
+main{max-width:34rem;margin:5vh auto;padding:1.2rem}h1{line-height:1.15}
+button,a{font:inherit}button{background:#9ee3d5;color:#112322;border:0;border-radius:.6rem;padding:.7rem 1rem;cursor:pointer}
+button:disabled{opacity:.5}a{color:#a7eedc}code{overflow-wrap:anywhere}textarea{width:100%;height:7rem}
+</style>
+<main>
+<h1>Proton signing setup</h1>
+<p>Use this once for a new Proton signing identity. If the repo already has <code>PROTON_SIGNING_KEY</code>, keep the existing key.</p>
+<p>Generate the key on this device. Save a private backup in your password manager before adding the same value to GitHub.</p>
+<button id="generate">Generate signing key</button>
+<section id="next" hidden>
+<p><button id="copy">Copy private key</button> <button id="reveal">Show for manual copy</button></p>
+<textarea id="value" readonly hidden aria-label="Private signing key"></textarea>
+<p>In GitHub, name the secret <code>PROTON_SIGNING_KEY</code>, paste the entire key as its value and save it. Then re-run the failed publish job.</p>
+<a href="https://github.com/sabbuchouhan1199-hub/SABBU-GESTURE-LAB-/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">Open Proton repository secret form</a>
+</section><p role="status" id="status"></p>
+</main>
+<script>
+const generate = document.getElementById('generate');
+const statusLine = document.getElementById('status');
+const value = document.getElementById('value');
+generate.onclick = async () => {
+  generate.disabled = true;
+  try {
+    const pair = await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:3072,
+      publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'}, true, ['sign','verify']);
+    const bytes = new Uint8Array(await crypto.subtle.exportKey('pkcs8',pair.privateKey));
+    const lines = btoa(String.fromCharCode(...bytes)).match(/.{1,64}/g);
+    value.value = ['-----BEGIN PRIVATE KEY-----',...lines,'-----END PRIVATE KEY-----'].join('\n');
+    document.getElementById('next').hidden = false;
+    statusLine.textContent = 'Key ready. Closing this page clears the generated key.';
+  } catch {
+    generate.disabled = false;
+    statusLine.textContent = 'Open this page in Chrome through HTTPS or use the terminal setup in the build guide.';
+  }
+};
+document.getElementById('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(value.value); statusLine.textContent = 'Copied. Keep the backup private.'; }
+  catch { value.hidden = false; value.select(); statusLine.textContent = 'Select and copy the complete key.'; }
+};
+document.getElementById('reveal').onclick = () => { value.hidden = !value.hidden; if (!value.hidden) value.select(); };
+</script>
+</html>

@@ -12,7 +12,7 @@ android {
         applicationId = "com.gexor.proton"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = providers.environmentVariable("PROTON_BUILD_NUMBER").orElse("3").get().toInt()
         versionName = "0.0.1"
     }
 
