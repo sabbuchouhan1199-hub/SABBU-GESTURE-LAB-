@@ -6,6 +6,8 @@ CameraX requests 640 × 480 frames, rotates them for the display and drops queue
 
 ## Device trial • Oppo A54, Android 11
 
+On 7 December 2026, the device tester confirmed that the pointer followed their finger while using build 2 hands-free on the Oppo A54.
+
 | Check | Acceptance target | Result |
 | --- | --- | --- |
 | Selection | Aim for each of the three colours 10 times in mixed order. At least 27/30 correct first attempts. | Pending |
