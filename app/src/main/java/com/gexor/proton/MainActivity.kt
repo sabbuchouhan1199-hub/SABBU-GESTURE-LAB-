@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopCamera() {
+        surface.keepScreenOn = false
         generation++
         camera?.cameraInfo?.cameraState?.removeObservers(this)
         camera = null
@@ -132,8 +133,10 @@ class MainActivity : ComponentActivity() {
                 bound.cameraInfo.cameraState.observe(this) { state ->
                     if (session == generation && state.error != null)
                         cameraError(IllegalStateException("Camera state error " + state.error?.code))
-                    else if (session == generation && state.type == CameraState.Type.OPEN)
+                    else if (session == generation && state.type == CameraState.Type.OPEN) {
+                        surface.keepScreenOn = true
                         surface.status("Show one hand in good light")
+                    }
                 }
             } catch (error: Exception) {
                 cameraError(error)
