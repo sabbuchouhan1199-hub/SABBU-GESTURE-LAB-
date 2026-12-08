@@ -1,4 +1,6 @@
 """Sign a release using Proton's repository-scoped RSA PKCS#8 key."""
+import base64
+import binascii
 import datetime
 import hashlib
 import os
@@ -12,9 +14,22 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
+def read_private_key(value):
+    # Mobile clipboard and secret import tools sometimes flatten or escape PEM lines.
+    text = value.strip().lstrip("\ufeff").strip().replace("\\r", "").replace("\\n", "\n")
+    if text.startswith("-----BEGIN PRIVATE KEY-----") and text.endswith("-----END PRIVATE KEY-----"):
+        text = text[len("-----BEGIN PRIVATE KEY-----"):-len("-----END PRIVATE KEY-----")]
+    try:
+        data = base64.b64decode("".join(text.split()), validate=True)
+        if data.startswith(b"-----BEGIN PRIVATE KEY-----"):
+            return serialization.load_pem_private_key(data, password=None)
+        return serialization.load_der_private_key(data, password=None)
+    except (ValueError, TypeError, binascii.Error):
+        raise SystemExit("Signing secret could not be read. Copy the complete private key from the owner backup into the repository secret.") from None
+
+
 def main():
-    pem = os.environ.pop("PROTON_SIGNING_KEY").strip().encode()
-    key = serialization.load_pem_private_key(pem, password=None)
+    key = read_private_key(os.environ.pop("PROTON_SIGNING_KEY"))
     if not isinstance(key, rsa.RSAPrivateKey) or key.key_size < 3072:
         raise ValueError("Expected a Proton RSA key of 3072 bits or larger")
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "CORNOL GEXOR Android Updates")])

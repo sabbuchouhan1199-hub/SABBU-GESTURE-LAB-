@@ -79,6 +79,49 @@ jobs:
         run: |
           export PROTON_SIGNING_KEY="$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 2>/dev/null)"
           /usr/bin/python3 scripts/sign-update.py dist/proton-unsigned.apk "$RUNNER_TEMP/probe.apk" > "$RUNNER_TEMP/first"
+          export PROTON_SIGNING_KEY="${PROTON_SIGNING_KEY//
+          diff "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proton-release-candidate
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    concurrency:
+      group: proton-release-feed
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check Proton signing setup
+        env:
+          KEY_READY: ${{ secrets.PROTON_SIGNING_KEY != '' }}
+        run: |
+          if [[ "$KEY_READY" != true ]]; then
+            echo '::error::Set the PROTON_SIGNING_KEY repository secret, then re-run this failed job.'
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: proton-release-candidate
+          path: candidate
+      - name: Sign and publish update
+        env:
+          PROTON_SIGNING_KEY: ${{ secrets.PROTON_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: PROTON_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 1)) bash scripts/publish-update.sh
+\n'/ }"
           /usr/bin/python3 scripts/sign-update.py dist/proton-unsigned.apk "$RUNNER_TEMP/probe.apk" > "$RUNNER_TEMP/second"
           diff "$RUNNER_TEMP/first" "$RUNNER_TEMP/second"
       - uses: actions/upload-artifact@v4
@@ -121,3 +164,17 @@ jobs:
           PROTON_SIGNING_KEY: ${{ secrets.PROTON_SIGNING_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: PROTON_BUILD_NUMBER=$((GITHUB_RUN_NUMBER - 1)) bash scripts/publish-update.sh
+
+      - name: Verify public updater downloads
+        run: |
+          code=$((GITHUB_RUN_NUMBER - 1))
+          base="https://github.com/$GITHUB_REPOSITORY/releases"
+          curl --proto '=https' -fsSL --retry 4 --retry-all-errors "$base/latest/download/proton.json" -o "$RUNNER_TEMP/feed.json"
+          published=$(jq -er '.code' "$RUNNER_TEMP/feed.json")
+          if (( published > code )); then exit 0; fi
+          jq -e --argjson code "$code" '.package == "com.gexor.proton" and .code == $code and (.notes | length > 0)' "$RUNNER_TEMP/feed.json" > /dev/null
+          curl --proto '=https' -fsSL --retry 4 --retry-all-errors "$base/download/proton-$code/CORNOL-GEXOR.apk" -o "$RUNNER_TEMP/public.apk"
+          [[ "$(stat -c %s "$RUNNER_TEMP/public.apk")" == "$(jq -r .bytes "$RUNNER_TEMP/feed.json")" ]]
+          echo "$(jq -r .sha256 "$RUNNER_TEMP/feed.json")  $RUNNER_TEMP/public.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/public.apk" > "$RUNNER_TEMP/public-signer"
+          grep -Fxiq "Signer #1 certificate SHA-256 digest: $(jq -r .signer "$RUNNER_TEMP/feed.json")" "$RUNNER_TEMP/public-signer"
