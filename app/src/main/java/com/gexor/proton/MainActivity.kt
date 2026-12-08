@@ -24,7 +24,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var layout: FrameLayout
-    private lateinit var surface: HandSurface
+    private lateinit var surface: NotesSurface
     private lateinit var updates: ProtonUpdates
     private lateinit var recovery: Button
     private val worker = Executors.newSingleThreadExecutor()
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         asked = state?.getBoolean("asked") ?: false
         layout = FrameLayout(this)
-        surface = HandSurface(this, state?.getInt("colour") ?: 0)
+        surface = NotesSurface(this, state) { if (started && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera() }
         layout.addView(surface)
         recovery = Button(this).apply { visibility = android.view.View.GONE }
         layout.addView(recovery, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stopCamera() {
+        surface.stopInputs()
         surface.keepScreenOn = false
         generation++
         camera?.cameraInfo?.cameraState?.removeObservers(this)
@@ -129,9 +130,9 @@ class MainActivity : ComponentActivity() {
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 analysis = stream
-                val reader = HandAnalyzer(applicationContext,
-                    { x, y, ms, prep, inference -> runOnUiThread {
-                        if (session == generation) surface.hand(x, y, ms, prep, inference)
+                val reader = HandAnalyzer(applicationContext, surface.twoHands,
+                    { x, y, ms, prep, inference, paused -> runOnUiThread {
+                        if (session == generation) surface.hand(x, y, ms, prep, inference, paused)
                     } },
                     { error -> runOnUiThread { if (session == generation) cameraError(error) } })
                 analyzer = reader
@@ -175,6 +176,6 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(state: Bundle) {
         super.onSaveInstanceState(state)
         state.putBoolean("asked", asked)
-        state.putInt("colour", surface.selected)
+        surface.save(state)
     }
 }

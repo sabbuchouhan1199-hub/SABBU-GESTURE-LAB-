@@ -4,7 +4,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 
 /** Coordinates are fractions of the usable screen. Time comes from the camera frame. */
-class HandControl {
+class HandControl(private val maximumGapMs: Long = 220) {
     var x = 0f
         private set
     var y = 0f
@@ -28,7 +28,7 @@ class HandControl {
 
     fun update(rawX: Float, rawY: Float, time: Long, hit: (Float, Float) -> Int): Int? {
         if (previous >= 0 && time <= previous) return null
-        if (previous >= 0 && time - previous > 220) clear()
+        if (previous >= 0 && time - previous > maximumGapMs) clear()
         if (visible) {
             val distance = hypot(rawX - x, rawY - y)
             val tau = if (distance > 0.06f) 18.0 else 65.0

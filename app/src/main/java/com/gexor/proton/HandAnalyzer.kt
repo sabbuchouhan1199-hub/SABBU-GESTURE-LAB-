@@ -12,12 +12,19 @@ import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 /** Created, invoked and closed on the same serial camera executor. */
 class HandAnalyzer(
     private val context: Context,
-    private val result: (Float?, Float?, Long, Int, Int) -> Unit,
+    private val twoHands: Boolean,
+    private val result: (Float?, Float?, Long, Int, Int, Boolean) -> Unit,
     private val failure: (Throwable) -> Unit
 ) : ImageAnalysis.Analyzer, AutoCloseable {
     private var tracker: HandLandmarker? = null
     private var failed = false
     private var lastTime = -1L
+
+    private var palmX = Float.NaN
+    private var palmY = Float.NaN
+    private var palmSince = 0L
+    private var pointingX = .5f
+    private var pointingY = .5f
 
     override fun analyze(frame: ImageProxy) {
         try {
@@ -26,7 +33,7 @@ class HandAnalyzer(
                 context, HandLandmarker.HandLandmarkerOptions.builder()
                     .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
                     .setRunningMode(RunningMode.VIDEO)
-                    .setNumHands(1)
+                    .setNumHands(if (twoHands) 2 else 1)
                     .setMinHandPresenceConfidence(0.65f)
                     .setMinHandDetectionConfidence(0.65f)
                     .setMinTrackingConfidence(0.55f)
@@ -41,8 +48,27 @@ class HandAnalyzer(
                 val image = BitmapImageBuilder(bitmap).build()
                 try {
                     val ready = SystemClock.elapsedRealtime()
-                    val tip = detector.detectForVideo(image, ms).landmarks().firstOrNull()?.getOrNull(8)
-                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (ready - start).toInt(), (SystemClock.elapsedRealtime() - ready).toInt())
+                    val hands = detector.detectForVideo(image, ms).landmarks()
+                    val primary = hands.minByOrNull { hand ->
+                        kotlin.math.hypot(hand[0].x() - pointingX, hand[0].y() - pointingY)
+                    }
+                    if (primary != null) {
+                        pointingX = primary[0].x()
+                        pointingY = primary[0].y()
+                    }
+                    val other = hands.firstOrNull { it !== primary }
+                    val open = other != null && listOf(8, 12, 16, 20).all { i ->
+                        val wrist = other[0]
+                        fun distance(j: Int) = kotlin.math.hypot(other[j].x() - wrist.x(), other[j].y() - wrist.y())
+                        distance(i) > distance(i - 2) * 1.12f
+                    }
+                    if (other == null || !open) palmX = Float.NaN
+                    else if (palmX.isNaN() || kotlin.math.hypot(other[0].x() - palmX, other[0].y() - palmY) > .05f) {
+                        palmX = other[0].x(); palmY = other[0].y(); palmSince = ms
+                    }
+                    val paused = !palmX.isNaN() && ms - palmSince >= 160
+                    val tip = primary?.getOrNull(8)
+                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (ready - start).toInt(), (SystemClock.elapsedRealtime() - ready).toInt(), paused)
                 } finally {
                     image.close()
                 }
