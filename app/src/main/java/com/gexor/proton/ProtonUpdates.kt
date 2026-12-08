@@ -93,7 +93,7 @@ class ProtonUpdates(private val activity: Activity) {
         if (foreground) Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
-    private fun <T> runIO(manual: Boolean, work: () -> T, done: (T) -> Unit) {
+    private fun <T> runIO(manual: Boolean, stage: String, work: () -> T, done: (T) -> Unit) {
         if (busy) {
             if (manual) toast("Update check or download in progress")
             return
@@ -104,7 +104,19 @@ class ProtonUpdates(private val activity: Activity) {
             activity.runOnUiThread {
                 if (!activity.isDestroyed && !activity.isFinishing) {
                     busy = false
-                    result.onSuccess(done).onFailure { if (manual) toast("Update unavailable. Check connection and retry.") }
+                    result.onSuccess(done).onFailure { error -> if (manual && foreground) {
+                        val detail = when (error) {
+                            is java.net.UnknownHostException -> "Host lookup failed"
+                            is java.net.SocketTimeoutException -> "Connection timed out"
+                            is javax.net.ssl.SSLException -> "Secure connection failed"
+                            is org.json.JSONException -> "Unexpected release information"
+                            else -> error.message?.substringBefore('?')?.take(100) ?: error.javaClass.simpleName
+                        }
+                        AlertDialog.Builder(activity).setTitle("$stage failed").setMessage(detail)
+                            .setPositiveButton("OK", null).setNeutralButton("Open releases") { _, _ ->
+                                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repo + "/latest"))) }
+                            }.show()
+                    } }
                 }
             }
         }
@@ -113,8 +125,8 @@ class ProtonUpdates(private val activity: Activity) {
     fun check(manual: Boolean) {
         if (manual && pending != null && !busy) { present(); return }
         if (manual) toast("Checking Proton updates…")
-        runIO(manual, {
-            val json = readHttps("$repo/latest/download/proton.json") { source ->
+        runIO(manual, "Update check", {
+            val json = readAsset(null, "proton.json") { source ->
                 val bytes = java.io.ByteArrayOutputStream()
                 val block = ByteArray(2048)
                 var n = source.read(block)
@@ -174,13 +186,13 @@ class ProtonUpdates(private val activity: Activity) {
 
     private fun download(offer: Offer) {
         toast("Downloading build " + offer.code + "…")
-        runIO(true, {
-            check(folder.isDirectory || folder.mkdirs())
+        runIO(true, "APK download", {
+            kotlin.check(folder.isDirectory || folder.mkdirs()) { "Cannot create update folder" }
             val target = File(folder, "proton-" + offer.code + ".apk")
             if (!target.exists() || !verified(target, offer)) {
                 val tmp = File.createTempFile("download-", ".apk", folder)
                 try {
-                    readHttps("$repo/download/proton-" + offer.code + "/CORNOL-GEXOR.apk") { source ->
+                    readAsset(offer.code, "CORNOL-GEXOR.apk") { source ->
                         tmp.outputStream().use { out ->
                             var total = 0L
                             val b = ByteArray(64 * 1024)
@@ -194,8 +206,8 @@ class ProtonUpdates(private val activity: Activity) {
                             }
                         }
                     }
-                    require(verified(tmp, offer))
-                    check(tmp.renameTo(target))
+                    require(verified(tmp, offer)) { "APK integrity, version or signature mismatch" }
+                    kotlin.check(tmp.renameTo(target)) { "Cannot save verified APK" }
                 } finally { tmp.delete() }
             }
             folder.listFiles()?.filter { it != target && it.name.startsWith("proton-") && it.extension == "apk" }?.forEach { it.delete() }
@@ -240,14 +252,46 @@ class ProtonUpdates(private val activity: Activity) {
         }
     }
 
-    private fun <T> readHttps(address: String, read: (java.io.InputStream) -> T): T {
+    private fun <T> readAsset(code: Int?, name: String, read: (java.io.InputStream) -> T): T {
+        val direct = if (code == null) "$repo/latest/download/$name" else "$repo/download/proton-$code/$name"
+        try {
+            return readHttps(direct, read = read)
+        } catch (e: IOException) {
+            if (Thread.currentThread().isInterrupted) throw e
+        }
+        val api = "https://api.github.com/repos/sabbuchouhan1199-hub/SABBU-GESTURE-LAB-"
+        val release = if (code == null) "latest" else "tags/proton-$code"
+        val assets = readHttps("$api/releases/$release") { stream ->
+            val buf = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            while (true) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                require(out.size() + n <= 262144) { "Release information too large" }
+                out.write(buf, 0, n)
+            }
+            JSONObject(out.toString("UTF-8")).getJSONArray("assets")
+        }
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            if (asset.getString("name") == name) {
+                val id = asset.getLong("id")
+                return readHttps("$api/releases/assets/$id", "application/octet-stream", read)
+            }
+        }
+        throw IOException("Release asset missing: $name")
+    }
+
+    private fun <T> readHttps(address: String, accept: String = "*/*", read: (java.io.InputStream) -> T): T {
         var url = URL(address)
         repeat(6) {
             require(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1, 443))
-            require(url.host == "github.com" || url.host.endsWith(".githubusercontent.com"))
+            if (url.host != "github.com" && url.host != "api.github.com" && !url.host.endsWith(".githubusercontent.com")) throw IOException("Unexpected download host")
             val conn = url.openConnection() as HttpsURLConnection
             try {
                 conn.instanceFollowRedirects = false
+                conn.useCaches = false
+                conn.setRequestProperty("Accept", accept)
                 conn.connectTimeout = 8000
                 conn.readTimeout = 20000
                 conn.setRequestProperty("User-Agent", "Proton-Android")
