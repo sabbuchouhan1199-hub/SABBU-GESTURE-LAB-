@@ -16,7 +16,7 @@ from cryptography.x509.oid import NameOID
 
 def read_private_key(value):
     # Mobile clipboard and secret import tools sometimes flatten or escape PEM lines.
-    text = value.strip().lstrip("\ufeff").strip().replace("\\r", "").replace("\\n", "\n")
+    text = value.strip().lstrip("\ufeff").strip().replace("\\r", "").replace("\\n", "\n").strip()
     if text.startswith("-----BEGIN PRIVATE KEY-----") and text.endswith("-----END PRIVATE KEY-----"):
         text = text[len("-----BEGIN PRIVATE KEY-----"):-len("-----END PRIVATE KEY-----")]
     try:
