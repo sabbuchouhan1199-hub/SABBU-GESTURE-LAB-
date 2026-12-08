@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
@@ -13,7 +14,7 @@ import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 class HandAnalyzer(
     private val context: Context,
     private val twoHands: Boolean,
-    private val result: (Float?, Float?, Long, Int, Int, Boolean) -> Unit,
+    private val result: (Float?, Float?, Long, Int, Int, Boolean, String) -> Unit,
     private val failure: (Throwable) -> Unit
 ) : ImageAnalysis.Analyzer, AutoCloseable {
     private var tracker: HandLandmarker? = null
@@ -26,19 +27,38 @@ class HandAnalyzer(
     private var pointingX = .5f
     private var pointingY = .5f
 
-    override fun analyze(frame: ImageProxy) {
-        try {
-            if (failed) return
-            val detector = tracker ?: HandLandmarker.createFromOptions(
+    private var delegate = Delegate.GPU
+
+    private fun createTracker(delegate: Delegate): HandLandmarker =
+        HandLandmarker.createFromOptions(
                 context, HandLandmarker.HandLandmarkerOptions.builder()
-                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+                    .setBaseOptions(BaseOptions.builder().setDelegate(delegate).setModelAssetPath("hand_landmarker.task").build())
                     .setRunningMode(RunningMode.VIDEO)
                     .setNumHands(if (twoHands) 2 else 1)
                     .setMinHandPresenceConfidence(0.65f)
                     .setMinHandDetectionConfidence(0.65f)
                     .setMinTrackingConfidence(0.55f)
                     .build()
-            ).also { tracker = it }
+            )
+
+    private fun handleError(error: Throwable) {
+        if (delegate == Delegate.GPU) {
+            android.util.Log.i("Proton", "Switching hand tracking to CPU", error)
+            delegate = Delegate.CPU
+            val old = tracker
+            tracker = null
+            old?.close()
+            palmX = Float.NaN
+        } else {
+            failed = true
+            failure(error)
+        }
+    }
+
+    override fun analyze(frame: ImageProxy) {
+        try {
+            if (failed) return
+            val detector = tracker ?: createTracker(delegate).also { tracker = it }
             val ms = frame.imageInfo.timestamp / 1_000_000
             if (ms <= lastTime) return
             lastTime = ms
@@ -68,7 +88,7 @@ class HandAnalyzer(
                     }
                     val paused = !palmX.isNaN() && ms - palmSince >= 160
                     val tip = primary?.getOrNull(8)
-                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (ready - start).toInt(), (SystemClock.elapsedRealtime() - ready).toInt(), paused)
+                    result(tip?.let { 1f - it.x() }, tip?.y(), ms, (ready - start).toInt(), (SystemClock.elapsedRealtime() - ready).toInt(), paused, delegate.name)
                 } finally {
                     image.close()
                 }
@@ -76,11 +96,9 @@ class HandAnalyzer(
                 bitmap.recycle()
             }
         } catch (e: Exception) {
-            failed = true
-            failure(e)
+            handleError(e)
         } catch (e: LinkageError) {
-            failed = true
-            failure(e)
+            handleError(e)
         } finally {
             frame.close()
         }

@@ -1,4 +1,4 @@
 {
-  "en": "Notes now has a second way to check and download releases. An update error shows the failing step and offers a direct release link.",
-  "hi": "नोट्स वाले प्रोटॉन में अब अपडेट जाँचने और डाउनलोड करने का दूसरा रास्ता है। दिक्कत आए तो उसका कारण और रिलीज़ खोलने का विकल्प दिखेगा।"
+  "en": "Proton tries GPU hand tracking, falls back to CPU if unavailable, and draws smoother cursor movement between hand samples.",
+  "hi": "हाथ पहचानने के लिए प्रोटॉन अब जीपीयू आज़माएगा। ज़रूरत पर सीपीयू इस्तेमाल होगा। कर्सर की चाल भी स्मूद की गई है।"
 }

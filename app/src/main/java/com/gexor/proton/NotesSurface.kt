@@ -41,11 +41,25 @@ class NotesSurface(context: Context, state: Bundle?, private val cameraChanged: 
             }
         }
     }
+    private var shownX = 0f
+    private var shownY = 0f
+    private var fromX = 0f
+    private var fromY = 0f
+    private var transitionStart = 0L
+    private var transitionMs = 0L
+    private var lastLabel = -1000L
+
     private val cursor = object : View(context) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             if (!aim.visible) return
-            val x = aim.x * width; val y = aim.y * height
+            val fraction = if (transitionMs == 0L) 1f else
+                ((android.os.SystemClock.uptimeMillis() - transitionStart).toFloat() / transitionMs).coerceIn(0f, 1f)
+            val weight = 1f - (1f - fraction) * (1f - fraction)
+            shownX = fromX + (aim.x - fromX) * weight
+            shownY = fromY + (aim.y - fromY) * weight
+            if (fraction < 1f) postInvalidateOnAnimation()
+            val x = shownX * width; val y = shownY * height
             paint.style = Paint.Style.FILL; paint.color = Color.BLACK
             c.drawCircle(x, y, dp(6).toFloat(), paint)
             paint.color = Color.WHITE; c.drawCircle(x, y, dp(3).toFloat(), paint)
@@ -122,7 +136,7 @@ class NotesSurface(context: Context, state: Bundle?, private val cameraChanged: 
     private fun stopTouch() { heldByTouch=0; removeCallbacks(repeatTouch) }
     private fun clearHand() { aim.clear(); motion.reset(); arrow=0; lastFrame=-1; cursor.invalidate() }
     fun stopInputs() { clearHand(); stopTouch() }
-    fun status(s: String) { clearHand(); info.text=s }
+    fun status(s: String) { clearHand(); lastLabel = -1000; if (info.text != s) info.text=s }
     fun save(state: Bundle) {
         state.putInt("note",note); state.putInt("forward",forward)
         state.putInt("offset",if(note >= 0) viewport.scrollY else offset)
@@ -134,7 +148,7 @@ class NotesSurface(context: Context, state: Bundle?, private val cameraChanged: 
             b.isEnabled && px>=loc[0] && px<loc[0]+b.width && py>=loc[1] && py<loc[1]+b.height
         }
     }
-    fun hand(x: Float?,y: Float?, t: Long,prep: Int,model: Int,paused: Boolean) {
+    fun hand(x: Float?,y: Float?, t: Long,prep: Int,model: Int,paused: Boolean, backend: String) {
         if(paused || x==null || y==null) {
             status(if(paused) "Palm pause" else "Show one hand in good light"); return
         }
@@ -143,7 +157,15 @@ class NotesSurface(context: Context, state: Bundle?, private val cameraChanged: 
         val py=(.5f+(y-.5f)*gain).coerceIn(0f,1f)
         val elapsed = if(lastFrame < 0) 0 else (t-lastFrame).coerceIn(0,240).toInt()
         lastFrame=t
-        info.text="Prep $prep ms  ·  Model $model ms"
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastLabel >= 350) {
+            info.text="$backend · Prep $prep ms · Model $model ms"
+            lastLabel = now
+        }
+        fromX = shownX
+        fromY = shownY
+        transitionStart = now
+        transitionMs = if (aim.visible && elapsed in 1..230) (elapsed / 3L).coerceAtMost(45L) else 0L
         getLocationInWindow(origin)
         val action=aim.update(px,py,t) { nx,ny ->
             val index=target(nx,ny)

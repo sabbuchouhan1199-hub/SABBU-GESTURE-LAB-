@@ -131,8 +131,8 @@ class MainActivity : ComponentActivity() {
                     .build()
                 analysis = stream
                 val reader = HandAnalyzer(applicationContext, surface.twoHands,
-                    { x, y, ms, prep, inference, paused -> runOnUiThread {
-                        if (session == generation) surface.hand(x, y, ms, prep, inference, paused)
+                    { x, y, ms, prep, inference, paused, backend -> runOnUiThread {
+                        if (session == generation) surface.hand(x, y, ms, prep, inference, paused, backend)
                     } },
                     { error -> runOnUiThread { if (session == generation) cameraError(error) } })
                 analyzer = reader
