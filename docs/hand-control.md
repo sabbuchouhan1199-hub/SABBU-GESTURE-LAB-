@@ -14,9 +14,9 @@ On 7 December 2026, the device tester confirmed that the pointer followed their 
 
 | Check | Acceptance target | Result |
 | --- | --- | --- |
-| Selection | Aim for each of the three colours 10 times in mixed order. At least 27/30 correct first attempts. | Pending |
+| Selection | Aim for each of the three colours 10 times in mixed order. At least 27/30 correct first attempts. | Build 6 guided test, 8 December 2026: the tester reported three runs of 10/10 (30/30 first selections). The guided score cleared the 27/30 threshold. The fixed prompt sequence does not give exactly ten trials per colour across three runs. |
 | Idle and crossing | Remove hand, sweep across targets, then hold over one. Zero unwanted changes in 30 seconds. | Pending |
-| Responsiveness | After warm-up, note typical and highest displayed analysis ms in normal light. Initial target ≤80 ms typical. Note visible lag separately. | Above target. Median displayed analysis time was 183 ms across 101 readable one-second samples, with a maximum sampled value of 449 ms. |
+| Responsiveness | After warm-up, note typical and highest displayed analysis ms in normal light. Initial target ≤80 ms typical. Note visible lag separately. | Build 6: tester reported 170 ms. Per-run timing summaries were not supplied. Build 2: median displayed analysis time was 183 ms across 101 readable one-second samples, with a maximum sampled value of 449 ms. |
 | Recovery | Rotate, switch away and reopen. Test permission denial, grant and offline launch. | Pending |
 
 The 7 December screen recording shows 41 visible colour changes after the initial Aqua state, including all three targets. Intended selections were not annotated, so first-attempt accuracy and accidental selections remain unscored. The hand briefly disappeared from tracking before the 449 ms reading. These times measure frame analysis only.
